@@ -13,16 +13,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up SDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          sdk-version: "17"
+          
 - name: Set up Android SDK
   uses: android-actions/setup-android@v3
 
 - name: Install Android SDK packages
-  run: |
+  run: 
     sdkmanager "platform-tools"
     sdkmanager "platforms;android-35"
     sdkmanager "build-tools;35.0.0"
