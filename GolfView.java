@@ -24,6 +24,7 @@ public class GolfView extends View {
     private int currentPlayer = 1;
     private int strokes1 = 0, strokes2 = 0;
     private MiniGolfActivity activity;
+    private float clubSize = 1f;
 
     public GolfView(Context context, AttributeSet attrs) {
         super(context, attrs);
