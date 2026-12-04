@@ -1,0 +1,120 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+
+      - name: Arrange flat files into an Android project
+        run: |
+          set -e
+          PKG=$(grep -oP 'package="\K[^"]+' AndroidManifest.xml | head -1)
+          echo "Package: $PKG"
+          PKGDIR=${PKG//.//}
+
+          mkdir -p proj/app/src/main/java/$PKGDIR
+          mkdir -p proj/app/src/main/res/layout
+          mkdir -p proj/app/src/main/res/values
+
+          cp AndroidManifest.xml proj/app/src/main/
+          cp *.java proj/app/src/main/java/$PKGDIR/
+          cp activity_*.xml proj/app/src/main/res/layout/
+          cp strings.xml styles.xml proj/app/src/main/res/values/
+
+          # Copy resource folders too if they exist in the repo
+          for d in drawable mipmap-hdpi mipmap-mdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi raw xml anim menu; do
+            if [ -d "$d" ]; then cp -r "$d" proj/app/src/main/res/; fi
+          done
+
+          cat > proj/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MyApp"
+          include ':app'
+          EOF
+
+          cat > proj/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
+
+          cat > proj/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3g
+          android.useAndroidX=true
+          android.enableJetifier=true
+          EOF
+
+          cat > proj/app/build.gradle <<EOF
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace '$PKG'
+              compileSdk 34
+              defaultConfig {
+                  applicationId '$PKG'
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+              implementation 'androidx.cardview:cardview:1.0.0'
+              implementation 'androidx.recyclerview:recyclerview:1.3.2'
+              implementation 'com.google.android.gms:play-services-maps:18.2.0'
+              implementation 'com.google.android.gms:play-services-location:21.1.0'
+          }
+          EOF
+
+      - name: Build debug APK
+        working-directory: proj
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: proj/app/build/outputs/apk/debug/*.apk
